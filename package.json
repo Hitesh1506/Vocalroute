@@ -1,0 +1,31 @@
+{
+  "name": "vocalroute",
+  "version": "1.0.0",
+  "description": "Voice-based transport enquiry system for India",
+  "main": "server/server.js",
+  "scripts": {
+    "dev": "concurrently \"npm run server\" \"npm run client\"",
+    "server": "cd server && npm run dev",
+    "client": "cd client && npm start",
+    "build": "cd client && npm run build",
+    "install-server": "cd server && npm install",
+    "install-client": "cd client && npm install",
+    "install-all": "npm run install-server && npm run install-client",
+    "start": "cd server && npm start"
+  },
+  "keywords": [
+    "voice",
+    "transport",
+    "india",
+    "railway",
+    "metro",
+    "bus",
+    "react",
+    "nodejs"
+  ],
+  "author": "VocalRoute Team",
+  "license": "MIT",
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}

@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🇮🇳 VocalRoute - Voice Transport Assistant</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); min-height: 100vh; color: white; }
+        .container { max-width: 800px; margin: 0 auto; padding: 20px; }
+        .header { text-align: center; margin-bottom: 30px; }
+        .header h1 { font-size: 2.5rem; margin-bottom: 10px; }
+        .header p { font-size: 1.2rem; opacity: 0.9; }
+        .voice-section { background: rgba(255,255,255,0.1); border-radius: 15px; padding: 30px; margin-bottom: 20px; backdrop-filter: blur(10px); }
+        .voice-btn { background: #ff6b6b; border: none; border-radius: 50px; padding: 15px 30px; font-size: 1.1rem; color: white; cursor: pointer; margin: 10px; transition: all 0.3s; }
+        .voice-btn:hover { background: #ff5252; transform: translateY(-2px); }
+        .quick-buttons { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin: 20px 0; }
+        .quick-btn { background: rgba(255,255,255,0.2); border: 1px solid rgba(255,255,255,0.3); border-radius: 25px; padding: 10px 20px; color: white; cursor: pointer; transition: all 0.3s; }
+        .quick-btn:hover { background: rgba(255,255,255,0.3); }
+        .results { background: rgba(255,255,255,0.1); border-radius: 15px; padding: 20px; margin-top: 20px; backdrop-filter: blur(10px); }
+        .result-item { background: rgba(255,255,255,0.1); border-radius: 10px; padding: 15px; margin: 10px 0; }
+        .status { text-align: center; margin: 20px 0; font-size: 1.1rem; }
+        .live-indicator { display: inline-block; width: 10px; height: 10px; background: #4CAF50; border-radius: 50%; margin-right: 5px; animation: pulse 2s infinite; }
+        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.5; } 100% { opacity: 1; } }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🇮🇳 VocalRoute</h1>
+            <p>Voice Transport Assistant for India</p>
+        </div>
+
+        <div class="voice-section">
+            <div style="text-align: center;">
+                <button id="voiceBtn" class="voice-btn">🎤 Start Voice Search</button>
+                <p id="voiceStatus" class="status">Click to speak your transport query</p>
+            </div>
+
+            <div class="quick-buttons">
+                <button class="quick-btn" onclick="quickQuery('train 12001 status')">🚂 Train Status</button>
+                <button class="quick-btn" onclick="quickQuery('delhi metro status')">🚇 Delhi Metro</button>
+                <button class="quick-btn" onclick="quickQuery('bus delhi to mumbai')">🚌 Bus Routes</button>
+                <button class="quick-btn" onclick="quickQuery('train 22439 location')">📍 Train Location</button>
+            </div>
+        </div>
+
+        <div id="results" class="results" style="display: none;">
+            <h3>🔍 Search Results</h3>
+            <div id="resultsList"></div>
+        </div>
+    </div>
+
+    <script>
+        let recognition;
+        let isListening = false;
+
+        // Initialize speech recognition
+        if ('webkitSpeechRecognition' in window) {
+            recognition = new webkitSpeechRecognition();
+            recognition.continuous = false;
+            recognition.interimResults = false;
+            recognition.lang = 'en-IN';
+        }
+
+        const voiceBtn = document.getElementById('voiceBtn');
+        const voiceStatus = document.getElementById('voiceStatus');
+        const results = document.getElementById('results');
+        const resultsList = document.getElementById('resultsList');
+
+        voiceBtn.addEventListener('click', toggleVoiceRecognition);
+
+        function toggleVoiceRecognition() {
+            if (!recognition) {
+                alert('Speech recognition not supported in this browser. Please use Chrome.');
+                return;
+            }
+
+            if (isListening) {
+                recognition.stop();
+                return;
+            }
+
+            recognition.start();
+            isListening = true;
+            voiceBtn.textContent = '🛑 Stop Listening';
+            voiceStatus.textContent = 'Listening... Speak your transport query';
+        }
+
+        if (recognition) {
+            recognition.onresult = function(event) {
+                const query = event.results[0][0].transcript;
+                voiceStatus.textContent = `Heard: "${query}"`;
+                processQuery(query);
+            };
+
+            recognition.onend = function() {
+                isListening = false;
+                voiceBtn.textContent = '🎤 Start Voice Search';
+            };
+
+            recognition.onerror = function(event) {
+                voiceStatus.textContent = 'Error: ' + event.error;
+                isListening = false;
+                voiceBtn.textContent = '🎤 Start Voice Search';
+            };
+        }
+
+        function quickQuery(query) {
+            voiceStatus.textContent = `Searching: "${query}"`;
+            processQuery(query);
+        }
+
+        async function processQuery(query) {
+            try {
+                voiceStatus.innerHTML = '<span class="live-indicator"></span>Processing your request...';
+                
+                const response = await fetch('/api/query', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ query })
+                });
+
+                const data = await response.json();
+                displayResults(data);
+            } catch (error) {
+                voiceStatus.textContent = 'Error: Unable to process request';
+                console.error('Error:', error);
+            }
+        }
+
+        function displayResults(data) {
+            results.style.display = 'block';
+            voiceStatus.innerHTML = `<span class="live-indicator"></span>${data.response}`;
+            
+            resultsList.innerHTML = data.data.map(item => `
+                <div class="result-item">
+                    <h4>${item.trainName || 'Transport Info'}</h4>
+                    <p><strong>Route:</strong> ${item.route || 'N/A'}</p>
+                    <p><strong>Current Location:</strong> ${item.currentLocation}</p>
+                    <p><strong>Status:</strong> ${item.currentStatus}</p>
+                    <p><strong>Delay:</strong> ${item.delay}</p>
+                    <p><strong>Source:</strong> ${item.source} ${item.isLive ? '🟢 Live' : '🔵 Database'}</p>
+                    <small>Updated: ${new Date(item.lastUpdated).toLocaleString()}</small>
+                </div>
+            `).join('');
+        }
+
+        // Check server health on load
+        fetch('/api/health')
+            .then(response => response.json())
+            .then(data => {
+                console.log('Server Status:', data);
+            })
+            .catch(error => {
+                console.error('Server connection error:', error);
+            });
+    </script>
+</body>
+</html>

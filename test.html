@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>VocalRoute Test</title>
+    <style>
+        body { font-family: Arial; padding: 20px; background: #f0f0f0; }
+        .test-card { background: white; padding: 20px; margin: 10px 0; border-radius: 8px; }
+        button { padding: 10px 20px; margin: 5px; background: #007bff; color: white; border: none; border-radius: 5px; cursor: pointer; }
+        .result { background: #e8f5e8; padding: 10px; margin: 10px 0; border-radius: 5px; }
+    </style>
+</head>
+<body>
+    <h1>🇮🇳 VocalRoute - Quick Test</h1>
+    
+    <div class="test-card">
+        <h3>Server Status Test</h3>
+        <button onclick="testAPI()">Test API Connection</button>
+        <div id="api-result"></div>
+    </div>
+    
+    <div class="test-card">
+        <h3>Train Query Tests</h3>
+        <button onclick="testTrain('12001')">Test Train 12001</button>
+        <button onclick="testTrain('22439')">Test Train 22439</button>
+        <button onclick="testTrain('12951')">Test Train 12951</button>
+        <div id="train-result"></div>
+    </div>
+    
+    <div class="test-card">
+        <h3>Quick Links</h3>
+        <button onclick="window.open('/frontend/improved.html', '_blank')">Open Main App</button>
+        <button onclick="window.open('/frontend/index.html', '_blank')">Open Simple App</button>
+    </div>
+
+    <script>
+        async function testAPI() {
+            const resultDiv = document.getElementById('api-result');
+            resultDiv.innerHTML = '⏳ Testing...';
+            
+            try {
+                const response = await fetch('/api/query', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ query: 'test connection' })
+                });
+                
+                const data = await response.json();
+                resultDiv.innerHTML = `<div class="result">✅ API Working! Response: ${data.response}</div>`;
+            } catch (error) {
+                resultDiv.innerHTML = `<div class="result">❌ API Error: ${error.message}</div>`;
+            }
+        }
+        
+        async function testTrain(trainNumber) {
+            const resultDiv = document.getElementById('train-result');
+            resultDiv.innerHTML = `⏳ Testing train ${trainNumber}...`;
+            
+            try {
+                const response = await fetch('/api/query', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ query: `train ${trainNumber} status` })
+                });
+                
+                const data = await response.json();
+                if (data.data && data.data[0]) {
+                    const train = data.data[0];
+                    resultDiv.innerHTML = `
+                        <div class="result">
+                            ✅ <strong>${train.trainName}</strong><br>
+                            📍 Location: ${train.currentLocation}<br>
+                            ⏰ Status: ${train.currentStatus}<br>
+                            🛤️ Route: ${train.route}
+                        </div>
+                    `;
+                }
+            } catch (error) {
+                resultDiv.innerHTML = `<div class="result">❌ Error: ${error.message}</div>`;
+            }
+        }
+        
+        // Auto-test on load
+        window.onload = () => {
+            testAPI();
+        };
+    </script>
+</body>
+</html>
