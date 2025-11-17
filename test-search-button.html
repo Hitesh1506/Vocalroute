@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Search Button Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 600px;
+            margin: 50px auto;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            min-height: 100vh;
+        }
+        .container {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 20px;
+            padding: 30px;
+            backdrop-filter: blur(15px);
+        }
+        .query-form {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            margin: 30px 0;
+            align-items: center;
+        }
+        .input-container {
+            display: flex;
+            align-items: center;
+            background: white;
+            border-radius: 30px;
+            padding: 5px;
+            max-width: 500px;
+            width: 100%;
+        }
+        .query-input {
+            padding: 15px 25px;
+            font-size: 1.1rem;
+            border: none;
+            outline: none;
+            flex: 1;
+            background: transparent;
+        }
+        .query-button {
+            padding: 15px 30px;
+            font-size: 1.1rem;
+            background: #ff6b6b;
+            color: white;
+            border: none;
+            border-radius: 30px;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-weight: 600;
+        }
+        .query-button:hover:not(:disabled) {
+            background: #ff5252;
+            transform: translateY(-2px);
+        }
+        .query-button:disabled {
+            opacity: 0.7;
+            cursor: not-allowed;
+        }
+        .result {
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 10px;
+            padding: 15px;
+            margin: 20px 0;
+            white-space: pre-wrap;
+            font-family: monospace;
+            font-size: 12px;
+        }
+        .error {
+            background: rgba(244, 67, 54, 0.2);
+            border: 1px solid rgba(244, 67, 54, 0.3);
+            color: #ffcdd2;
+        }
+        .success {
+            background: rgba(76, 175, 80, 0.2);
+            border: 1px solid rgba(76, 175, 80, 0.3);
+            color: #c8e6c9;
+        }
+        .status {
+            text-align: center;
+            margin: 20px 0;
+            padding: 10px;
+            border-radius: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔍 Search Button Test</h1>
+        <p>Testing the search functionality directly</p>
+
+        <div id="server-status" class="status">Checking server...</div>
+
+        <form id="queryForm" class="query-form">
+            <div class="input-container">
+                <input
+                    type="text"
+                    id="queryInput"
+                    placeholder="Enter your transport query..."
+                    class="query-input"
+                    value="train status 12951"
+                />
+            </div>
+            <button 
+                type="submit" 
+                id="searchButton"
+                class="query-button"
+            >
+                🔍 Search
+            </button>
+        </form>
+
+        <div id="result" class="result"></div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://localhost:5000/api';
+        let loading = false;
+
+        // Check server status
+        async function checkServer() {
+            try {
+                const response = await fetch(`${API_BASE}/health`);
+                const data = await response.json();
+                document.getElementById('server-status').innerHTML = `✅ Server: ${data.status}`;
+                document.getElementById('server-status').className = 'status success';
+            } catch (error) {
+                document.getElementById('server-status').innerHTML = `❌ Server: disconnected`;
+                document.getElementById('server-status').className = 'status error';
+            }
+        }
+
+        // Handle form submission
+        async function handleSubmit(e) {
+            e.preventDefault();
+            
+            const query = document.getElementById('queryInput').value.trim();
+            if (!query) {
+                alert('Please enter a query');
+                return;
+            }
+
+            if (loading) return;
+
+            loading = true;
+            const button = document.getElementById('searchButton');
+            const result = document.getElementById('result');
+            
+            button.textContent = '🔄 Searching...';
+            button.disabled = true;
+            
+            try {
+                console.log('Sending query:', query);
+                
+                const response = await fetch(`${API_BASE}/query`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ query })
+                });
+
+                console.log('Response status:', response.status);
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                }
+
+                const data = await response.json();
+                console.log('Response data:', data);
+                
+                result.innerHTML = JSON.stringify(data, null, 2);
+                result.className = 'result success';
+                
+            } catch (error) {
+                console.error('Search error:', error);
+                result.innerHTML = `Error: ${error.message}`;
+                result.className = 'result error';
+            } finally {
+                loading = false;
+                button.textContent = '🔍 Search';
+                button.disabled = false;
+            }
+        }
+
+        // Event listeners
+        document.getElementById('queryForm').addEventListener('submit', handleSubmit);
+
+        // Test different queries
+        function testQuery(query) {
+            document.getElementById('queryInput').value = query;
+            handleSubmit({ preventDefault: () => {} });
+        }
+
+        // Initialize
+        checkServer();
+
+        // Add test buttons
+        const container = document.querySelector('.container');
+        const testButtons = document.createElement('div');
+        testButtons.innerHTML = `
+            <h3>Quick Tests:</h3>
+            <button onclick="testQuery('train status 12951')" style="margin: 5px; padding: 8px 16px; background: #4CAF50; color: white; border: none; border-radius: 15px; cursor: pointer;">Train Status</button>
+            <button onclick="testQuery('bus status DL1PC1234')" style="margin: 5px; padding: 8px 16px; background: #2196F3; color: white; border: none; border-radius: 15px; cursor: pointer;">Bus Status</button>
+            <button onclick="testQuery('delhi to mumbai train')" style="margin: 5px; padding: 8px 16px; background: #FF9800; color: white; border: none; border-radius: 15px; cursor: pointer;">Route Search</button>
+        `;
+        container.appendChild(testButtons);
+    </script>
+</body>
+</html>

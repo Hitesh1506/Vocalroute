@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VocalRoute Make Data Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            min-height: 100vh;
+        }
+        .container {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 20px;
+            padding: 30px;
+            backdrop-filter: blur(15px);
+        }
+        .test-section {
+            margin: 20px 0;
+            padding: 20px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 15px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .make-data {
+            background: rgba(255, 152, 0, 0.1);
+            border: 1px solid rgba(255, 152, 0, 0.2);
+            border-radius: 10px;
+            padding: 15px;
+            margin: 10px 0;
+        }
+        .make-item {
+            display: flex;
+            justify-content: space-between;
+            margin: 5px 0;
+            padding: 5px 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .make-label {
+            color: rgba(255, 255, 255, 0.8);
+        }
+        .make-value {
+            color: #FFB74D;
+            font-weight: 600;
+        }
+        button {
+            background: #4CAF50;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 25px;
+            cursor: pointer;
+            margin: 10px 5px;
+            font-size: 14px;
+        }
+        button:hover {
+            background: #45a049;
+        }
+        .response {
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 10px;
+            padding: 15px;
+            margin: 10px 0;
+            white-space: pre-wrap;
+            font-family: monospace;
+            font-size: 12px;
+        }
+        .error {
+            background: rgba(244, 67, 54, 0.2);
+            border: 1px solid rgba(244, 67, 54, 0.3);
+            color: #ffcdd2;
+        }
+        .success {
+            background: rgba(76, 175, 80, 0.2);
+            border: 1px solid rgba(76, 175, 80, 0.3);
+            color: #c8e6c9;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🚂 VocalRoute Make Data Test</h1>
+        <p>Testing if make data is properly displayed in the frontend</p>
+
+        <div class="test-section">
+            <h3>Train Status Test</h3>
+            <button onclick="testTrainStatus()">Test Train 12951 Status</button>
+            <button onclick="testQuery('train status 12951')">Test Query: "train status 12951"</button>
+            <div id="train-result" class="response"></div>
+        </div>
+
+        <div class="test-section">
+            <h3>Bus Status Test</h3>
+            <button onclick="testBusStatus()">Test Bus DL1PC1234 Status</button>
+            <button onclick="testQuery('bus status DL1PC1234')">Test Query: "bus status DL1PC1234"</button>
+            <div id="bus-result" class="response"></div>
+        </div>
+
+        <div class="test-section">
+            <h3>Make Data Display</h3>
+            <div id="make-data-display"></div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://localhost:5000/api';
+
+        async function testTrainStatus() {
+            try {
+                const response = await fetch(`${API_BASE}/transport/trains/12951/status`);
+                const data = await response.json();
+                
+                document.getElementById('train-result').innerHTML = JSON.stringify(data, null, 2);
+                document.getElementById('train-result').className = 'response success';
+                
+                displayMakeData('Train', data);
+            } catch (error) {
+                document.getElementById('train-result').innerHTML = `Error: ${error.message}`;
+                document.getElementById('train-result').className = 'response error';
+            }
+        }
+
+        async function testBusStatus() {
+            try {
+                const response = await fetch(`${API_BASE}/transport/buses/DL1PC1234/status`);
+                const data = await response.json();
+                
+                document.getElementById('bus-result').innerHTML = JSON.stringify(data, null, 2);
+                document.getElementById('bus-result').className = 'response success';
+                
+                displayMakeData('Bus', data);
+            } catch (error) {
+                document.getElementById('bus-result').innerHTML = `Error: ${error.message}`;
+                document.getElementById('bus-result').className = 'response error';
+            }
+        }
+
+        async function testQuery(query) {
+            try {
+                const response = await fetch(`${API_BASE}/query`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ query })
+                });
+                const data = await response.json();
+                
+                const resultId = query.includes('train') ? 'train-result' : 'bus-result';
+                document.getElementById(resultId).innerHTML = JSON.stringify(data, null, 2);
+                document.getElementById(resultId).className = 'response success';
+                
+                if (data.data && data.data[0]) {
+                    displayMakeData(query.includes('train') ? 'Train' : 'Bus', data.data[0]);
+                }
+            } catch (error) {
+                const resultId = query.includes('train') ? 'train-result' : 'bus-result';
+                document.getElementById(resultId).innerHTML = `Error: ${error.message}`;
+                document.getElementById(resultId).className = 'response error';
+            }
+        }
+
+        function displayMakeData(type, data) {
+            const makeDataDiv = document.getElementById('make-data-display');
+            
+            let makeHtml = `<div class="make-data">
+                <h4>${type} Make Data:</h4>`;
+            
+            if (data.make) {
+                makeHtml += `<div class="make-item">
+                    <span class="make-label">🏭 Make:</span>
+                    <span class="make-value">${data.make}</span>
+                </div>`;
+            }
+            
+            if (data.model) {
+                makeHtml += `<div class="make-item">
+                    <span class="make-label">🚗 Model:</span>
+                    <span class="make-value">${data.model}</span>
+                </div>`;
+            }
+            
+            if (data.engineType) {
+                makeHtml += `<div class="make-item">
+                    <span class="make-label">⚙️ Engine:</span>
+                    <span class="make-value">${data.engineType}</span>
+                </div>`;
+            }
+            
+            if (data.coachType) {
+                makeHtml += `<div class="make-item">
+                    <span class="make-label">🚃 Coach Type:</span>
+                    <span class="make-value">${data.coachType}</span>
+                </div>`;
+            }
+            
+            if (data.chassisNumber) {
+                makeHtml += `<div class="make-item">
+                    <span class="make-label">🔢 Chassis:</span>
+                    <span class="make-value">${data.chassisNumber}</span>
+                </div>`;
+            }
+            
+            makeHtml += '</div>';
+            makeDataDiv.innerHTML = makeHtml;
+        }
+
+        // Test on page load
+        window.onload = function() {
+            testTrainStatus();
+        };
+    </script>
+</body>
+</html>

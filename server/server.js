@@ -6,6 +6,9 @@ const mongoose = require('mongoose');
 const session = require('express-session');
 const passport = require('./config/passport');
 const authRoutes = require('./routes/auth');
+const transportRoutes = require('./routes/transport');
+const Train = require('./models/Train');
+const Bus = require('./models/Bus');
 const apiService = require('./services/apiService');
 const locationService = require('./services/locationService');
 const nlpService = require('./services/nlpService');
@@ -16,10 +19,13 @@ require('dotenv').config();
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-// MongoDB connection
+// MongoDB connection with better error handling
 mongoose.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017/vocalroute')
   .then(() => console.log('📊 MongoDB connected'))
-  .catch(err => console.error('MongoDB connection error:', err));
+  .catch(err => {
+    console.error('MongoDB connection error:', err.message);
+    console.log('⚠️  Running in fallback mode without database');
+  });
 
 // Middleware
 app.use(helmet());
@@ -38,12 +44,22 @@ app.use(passport.session());
 // Auth routes
 app.use('/api/auth', authRoutes);
 
+// Transport routes
+app.use('/api/transport', transportRoutes);
+
+// Favicon route to prevent 404 errors
+app.get('/favicon.ico', (req, res) => {
+  res.status(204).end();
+});
+
 // Routes
 app.get('/api/health', (req, res) => {
-  res.json({
+  console.log('🏥 Health check requested');
+  res.status(200).json({
     status: 'online',
     message: 'VocalRoute API Server is running',
-    timestamp: new Date().toISOString()
+    timestamp: new Date().toISOString(),
+    mongodb: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected'
   });
 });
 
@@ -216,6 +232,10 @@ const mockLiveStatus = {
       departureTime: '14:25',
       arrivalTime: '15:10',
       route: 'New Delhi - Bhopal',
+      make: 'ICF',
+      model: 'Shatabdi Rake',
+      coachType: 'LHB',
+      engineType: 'WAP-5 Electric',
       lastUpdated: new Date().toLocaleTimeString()
     },
     '12951': {
@@ -229,6 +249,10 @@ const mockLiveStatus = {
       departureTime: '16:55',
       arrivalTime: '08:35+1',
       route: 'New Delhi - Mumbai Central',
+      make: 'ICF',
+      model: 'LHB Rake',
+      coachType: 'LHB',
+      engineType: 'WAP-7 Electric',
       lastUpdated: new Date().toLocaleTimeString()
     },
     '12002': {
@@ -242,6 +266,10 @@ const mockLiveStatus = {
       departureTime: '17:50',
       arrivalTime: '06:05+1',
       route: 'Bhopal - New Delhi',
+      make: 'ICF',
+      model: 'Shatabdi Rake',
+      coachType: 'LHB',
+      engineType: 'WAP-5 Electric',
       lastUpdated: new Date().toLocaleTimeString()
     }
   },
@@ -255,6 +283,10 @@ const mockLiveStatus = {
       status: 'On route',
       delay: '5 min',
       estimatedArrival: '18:25',
+      make: 'Tata Motors',
+      model: 'Starbus Ultra',
+      chassisNumber: 'DL1PC1234CH001',
+      engineType: 'BS6 CNG',
       lastUpdated: new Date().toLocaleTimeString()
     },
     '543': {
@@ -266,23 +298,66 @@ const mockLiveStatus = {
       status: 'Running on time',
       delay: '0 min',
       estimatedArrival: '19:15',
+      make: 'Ashok Leyland',
+      model: 'Viking 222',
+      chassisNumber: '543CH002',
+      engineType: 'BS6 Diesel',
       lastUpdated: new Date().toLocaleTimeString()
     }
   }
 };
 
-// Fetch live status using API service
+// Fetch live status using database
 const fetchLiveStatus = async (transportType, vehicleNumber) => {
   try {
     if (transportType === 'train') {
-      return await apiService.getTrainStatus(vehicleNumber);
+      const train = await Train.findOne({ trainNumber: vehicleNumber });
+      if (train) {
+        return {
+          trainName: train.trainName,
+          trainNumber: train.trainNumber,
+          currentStation: train.currentStation,
+          nextStation: train.nextStation,
+          status: train.status === 'Active' ? (train.currentDelay > 0 ? 'Delayed' : 'Running on time') : train.status,
+          delay: `${train.currentDelay} min`,
+          platform: train.platform,
+          departureTime: train.departureTime,
+          arrivalTime: train.arrivalTime,
+          route: `${train.source} - ${train.destination}`,
+          make: train.make,
+          model: train.model,
+          coachType: train.coachType,
+          engineType: train.engineType,
+          lastUpdated: new Date().toLocaleTimeString()
+        };
+      }
     } else if (transportType === 'bus') {
-      // For buses, use mock data as bus APIs vary by city
-      const statusData = mockLiveStatus[transportType];
-      return statusData && statusData[vehicleNumber] ? statusData[vehicleNumber] : null;
+      const bus = await Bus.findOne({ busNumber: vehicleNumber });
+      if (bus) {
+        return {
+          busNumber: bus.busNumber,
+          route: bus.routeName,
+          operator: bus.operator,
+          currentLocation: bus.currentLocation,
+          nextStop: bus.nextStop,
+          status: bus.status === 'Active' ? (bus.currentDelay > 0 ? 'Delayed' : 'On route') : bus.status,
+          delay: `${bus.currentDelay} min`,
+          estimatedArrival: bus.arrivalTime,
+          make: bus.make,
+          model: bus.model,
+          chassisNumber: bus.chassisNumber,
+          engineType: bus.engineType,
+          lastUpdated: new Date().toLocaleTimeString()
+        };
+      }
+    }
+    
+    // Fallback to API service if not found in database
+    if (transportType === 'train') {
+      return await apiService.getTrainStatus(vehicleNumber);
     }
   } catch (error) {
-    console.error('API service error:', error.message);
+    console.error('Database status fetch error:', error.message);
     // Fallback to mock data
     const statusData = mockLiveStatus[transportType];
     return statusData && statusData[vehicleNumber] ? statusData[vehicleNumber] : null;
@@ -335,27 +410,81 @@ const parseFareQuery = (queryText) => {
   return { transportType, source: routeInfo?.source, destination: routeInfo?.destination, classType };
 };
 
-// Find fare information
-const findFareInfo = (source, destination, transportType, classType) => {
-  const fareData = mockTransportData.fares[transportType];
-  if (!fareData) return null;
-  
-  let routeKey = null;
-  if (source && destination) {
-    routeKey = `${source.toLowerCase()}-${destination.toLowerCase()}`;
-    if (!fareData[routeKey]) {
-      // Try reverse route
-      routeKey = `${destination.toLowerCase()}-${source.toLowerCase()}`;
+// Find fare information from database
+const findFareInfo = async (source, destination, transportType, classType) => {
+  try {
+    if (transportType === 'metro') {
+      // Keep metro data as mock since it's city-specific
+      const fareData = mockTransportData.fares[transportType];
+      const routeKey = source?.toLowerCase() || destination?.toLowerCase();
+      if (routeKey && fareData[routeKey]) {
+        return { routeKey, fareInfo: fareData[routeKey] };
+      }
+      return null;
     }
-  } else if (transportType === 'metro' && source) {
-    routeKey = source.toLowerCase();
+    
+    if (transportType === 'train') {
+      const trains = await Train.find({
+        source: new RegExp(source, 'i'),
+        destination: new RegExp(destination, 'i'),
+        status: 'Active'
+      }).limit(3);
+      
+      if (trains.length > 0) {
+        const fareInfo = {};
+        trains.forEach(train => {
+          train.classes.forEach(cls => {
+            fareInfo[cls.type.toLowerCase()] = cls.fare;
+          });
+        });
+        fareInfo.classes = trains[0].classes.map(cls => cls.type);
+        
+        return { routeKey: `${source}-${destination}`, fareInfo };
+      }
+    } else if (transportType === 'bus') {
+      const buses = await Bus.find({
+        source: new RegExp(source, 'i'),
+        destination: new RegExp(destination, 'i'),
+        status: 'Active'
+      }).limit(3);
+      
+      if (buses.length > 0) {
+        const fareInfo = {};
+        const busTypes = [...new Set(buses.map(bus => bus.busType))];
+        
+        busTypes.forEach(type => {
+          const bus = buses.find(b => b.busType === type);
+          if (bus) {
+            fareInfo[type.toLowerCase()] = bus.fare;
+          }
+        });
+        fareInfo.types = busTypes;
+        
+        return { routeKey: `${source}-${destination}`, fareInfo };
+      }
+    }
+    
+    // Fallback to mock data
+    const fareData = mockTransportData.fares[transportType];
+    if (!fareData) return null;
+    
+    let routeKey = null;
+    if (source && destination) {
+      routeKey = `${source.toLowerCase()}-${destination.toLowerCase()}`;
+      if (!fareData[routeKey]) {
+        routeKey = `${destination.toLowerCase()}-${source.toLowerCase()}`;
+      }
+    }
+    
+    if (routeKey && fareData[routeKey]) {
+      return { routeKey, fareInfo: fareData[routeKey] };
+    }
+    
+    return null;
+  } catch (error) {
+    console.error('Database fare search error:', error);
+    return null;
   }
-  
-  if (routeKey && fareData[routeKey]) {
-    return { routeKey, fareInfo: fareData[routeKey] };
-  }
-  
-  return null;
 };
 
 // Parse query for route information with Hindi support
@@ -398,15 +527,62 @@ const parseRouteQuery = (queryText) => {
   return { source, destination, timePreference };
 };
 
-// Find matching routes
-const findRoutes = (source, destination, transportType) => {
+// Find matching routes from database
+const findRoutes = async (source, destination, transportType) => {
   if (!source || !destination) return [];
   
-  const routes = mockTransportData.routes[transportType] || [];
-  return routes.filter(route => 
-    route.from.toLowerCase() === source.toLowerCase() && 
-    route.to.toLowerCase() === destination.toLowerCase()
-  );
+  try {
+    let routes = [];
+    
+    if (transportType === 'train') {
+      const trains = await Train.find({
+        source: new RegExp(source, 'i'),
+        destination: new RegExp(destination, 'i'),
+        status: 'Active'
+      }).limit(5);
+      
+      routes = trains.map(train => ({
+        from: train.source,
+        to: train.destination,
+        schedules: [{
+          time: train.departureTime,
+          duration: train.duration,
+          fare: train.classes[0]?.fare || '₹500',
+          trainName: train.trainName,
+          trainNumber: train.trainNumber,
+          operator: train.operator
+        }]
+      }));
+    } else if (transportType === 'bus') {
+      const buses = await Bus.find({
+        source: new RegExp(source, 'i'),
+        destination: new RegExp(destination, 'i'),
+        status: 'Active'
+      }).limit(5);
+      
+      routes = buses.map(bus => ({
+        from: bus.source,
+        to: bus.destination,
+        schedules: [{
+          time: bus.departureTime,
+          duration: bus.duration,
+          fare: bus.fare,
+          operator: bus.operator,
+          busType: bus.busType
+        }]
+      }));
+    }
+    
+    return routes;
+  } catch (error) {
+    console.error('Database route search error:', error);
+    // Fallback to mock data if database fails
+    const routes = mockTransportData.routes[transportType] || [];
+    return routes.filter(route => 
+      route.from.toLowerCase() === source.toLowerCase() && 
+      route.to.toLowerCase() === destination.toLowerCase()
+    );
+  }
 };
 
 // Voice query processing endpoint
@@ -529,7 +705,7 @@ app.post('/api/query', async (req, res) => {
     if (context && isContextualQuery(queryText)) {
       const contextualInfo = processContextualQuery(queryText, context);
       if (contextualInfo && contextualInfo.source && contextualInfo.destination) {
-        const routes = findRoutes(contextualInfo.source, contextualInfo.destination, contextualInfo.transportType);
+        const routes = await findRoutes(contextualInfo.source, contextualInfo.destination, contextualInfo.transportType);
         
         if (routes.length > 0) {
           const route = routes[0];
@@ -625,7 +801,7 @@ app.post('/api/query', async (req, res) => {
     // Check if it's a fare query
     const fareQuery = parseFareQuery(queryText);
     if (fareQuery) {
-      const fareResult = findFareInfo(fareQuery.source, fareQuery.destination, fareQuery.transportType, fareQuery.classType);
+      const fareResult = await findFareInfo(fareQuery.source, fareQuery.destination, fareQuery.transportType, fareQuery.classType);
       
       if (fareResult) {
         const { routeKey, fareInfo } = fareResult;
@@ -687,7 +863,7 @@ app.post('/api/query', async (req, res) => {
       let destination = parsedQuery.destination;
       
       // Find and rank routes using recommendation service
-      let routes = findRoutes(source, destination, transportType);
+      let routes = await findRoutes(source, destination, transportType);
       
       // If no direct routes found, generate multi-modal options
       if (routes.length === 0) {
@@ -820,7 +996,7 @@ app.post('/api/query', async (req, res) => {
       }
       
       // Fallback to mock data
-      const routes = findRoutes(routeInfo.source, routeInfo.destination, transportType);
+      const routes = await findRoutes(routeInfo.source, routeInfo.destination, transportType);
       
       if (routes.length > 0) {
         const route = routes[0];
@@ -960,35 +1136,35 @@ app.post('/api/query', async (req, res) => {
 app.get('/api/location', async (req, res) => {
   try {
     const clientIP = req.ip || req.connection.remoteAddress || '127.0.0.1';
-    const location = await locationService.getLocationFromIP(clientIP);
+    console.log('🌍 Location request from IP:', clientIP);
     
-    if (location) {
-      const nearbyStations = await locationService.getNearestStations(location.lat, location.lon);
-      
-      res.json({
-        location,
-        nearbyStations,
-        timestamp: new Date().toISOString()
-      });
-    } else {
-      res.json({
-        location: {
-          city: 'Delhi',
-          state: 'Delhi',
-          country: 'India',
-          lat: 28.6139,
-          lon: 77.2090,
-          source: 'default'
-        },
-        nearbyStations: await locationService.getNearestStations(28.6139, 77.2090),
-        timestamp: new Date().toISOString()
-      });
-    }
+    const location = await locationService.getLocationFromIP(clientIP);
+    const nearbyStations = await locationService.getNearestStations(location.lat, location.lon);
+    
+    res.json({
+      location,
+      nearbyStations,
+      timestamp: new Date().toISOString()
+    });
   } catch (error) {
     console.error('Location detection error:', error);
-    res.status(500).json({
-      error: 'Location detection failed',
-      message: 'Using default location'
+    
+    // Always return a valid response with default location
+    const defaultLocation = {
+      city: 'Delhi',
+      state: 'Delhi',
+      country: 'India',
+      lat: 28.6139,
+      lon: 77.2090,
+      source: 'default'
+    };
+    
+    const nearbyStations = await locationService.getNearestStations(28.6139, 77.2090);
+    
+    res.json({
+      location: defaultLocation,
+      nearbyStations,
+      timestamp: new Date().toISOString()
     });
   }
 });
@@ -997,6 +1173,7 @@ app.get('/api/location', async (req, res) => {
 app.post('/api/nearby', async (req, res) => {
   try {
     const { lat, lon, type } = req.body;
+    console.log('📍 Nearby stations request:', { lat, lon, type });
     
     if (!lat || !lon) {
       return res.status(400).json({
@@ -1016,9 +1193,15 @@ app.post('/api/nearby', async (req, res) => {
     });
   } catch (error) {
     console.error('Nearby stations error:', error);
-    res.status(500).json({
-      error: 'Failed to find nearby stations',
-      message: error.message
+    
+    // Return mock data instead of error
+    const mockStations = locationService.getMockNearbyStations(lat, lon, type);
+    
+    res.json({
+      city: 'Delhi',
+      coordinates: { lat, lon },
+      nearbyStations: mockStations,
+      timestamp: new Date().toISOString()
     });
   }
 });
@@ -1126,7 +1309,17 @@ app.get('/api', (req, res) => {
       'POST /api/auth/login - User login',
       'GET /api/auth/google - Google OAuth login',
       'GET /api/auth/profile - Get user profile',
-      'PUT /api/auth/preferences - Update user preferences'
+      'PUT /api/auth/preferences - Update user preferences',
+      'GET /api/transport/trains - Get all trains',
+      'GET /api/transport/trains/:trainNumber - Get train by number',
+      'GET /api/transport/trains/search/:source/:destination - Search trains by route',
+      'GET /api/transport/trains/:trainNumber/status - Get train live status',
+      'GET /api/transport/buses - Get all buses',
+      'GET /api/transport/buses/:busNumber - Get bus by number',
+      'GET /api/transport/buses/search/:source/:destination - Search buses by route',
+      'GET /api/transport/buses/:busNumber/status - Get bus live status',
+      'GET /api/transport/fare/:source/:destination - Get fare information',
+      'GET /api/transport/nearby/:lat/:lon - Get nearby stations/stops'
     ]
   });
 });

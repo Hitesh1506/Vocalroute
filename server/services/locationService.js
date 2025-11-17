@@ -8,6 +8,11 @@ class LocationService {
   // Get location from IP address
   async getLocationFromIP(ip) {
     try {
+      // Skip external API call for localhost/development
+      if (ip === '127.0.0.1' || ip === '::1' || ip.includes('localhost')) {
+        return this.getDefaultLocation();
+      }
+
       const response = await axios.get(`http://ip-api.com/json/${ip}`, {
         timeout: 5000
       });
@@ -26,7 +31,19 @@ class LocationService {
       console.error('IP location error:', error.message);
     }
     
-    return null;
+    return this.getDefaultLocation();
+  }
+
+  // Get default location for development
+  getDefaultLocation() {
+    return {
+      city: 'Delhi',
+      state: 'Delhi',
+      country: 'India',
+      lat: 28.6139,
+      lon: 77.2090,
+      source: 'default'
+    };
   }
 
   // Get nearest stations/stops based on coordinates

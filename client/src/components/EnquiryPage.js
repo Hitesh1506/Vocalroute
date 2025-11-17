@@ -804,6 +804,21 @@ const EnquiryPage = () => {
                               💰 <span className="detail-value fare-highlight">{item.fare}</span>
                             </div>
                           )}
+                          {item.make && (
+                            <div className="detail-item">
+                              🏭 <span className="detail-value">{item.make}</span>
+                            </div>
+                          )}
+                          {item.model && (
+                            <div className="detail-item">
+                              🚗 <span className="detail-value">{item.model}</span>
+                            </div>
+                          )}
+                          {item.engineType && (
+                            <div className="detail-item">
+                              ⚙️ <span className="detail-value">{item.engineType}</span>
+                            </div>
+                          )}
                         </div>
                         {item.currentStatus && (
                           <div className={`status-badge ${
